@@ -1,9 +1,12 @@
-// 중앙 상태 객체: 모든 UI 상태(테마, 메뉴, 프로젝트 API 상태)를 한곳에서 관리
+// 중앙 상태 객체: 모든 UI 상태(테마, 메뉴, 프로젝트 API 상태, 선택된 언어 필터)를 한곳에서 관리
 const STATE = {
-  theme: localStorage.getItem('theme') || 'light',
+  theme:
+    localStorage.getItem('theme') ||
+    (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   menuOpen: false,
   projectsStatus: 'idle', // 'idle' | 'loading' | 'success' | 'error' | 'empty'
   repos: [],
+  selectedLang: 'All',
   errorMessage: '',
 };
 
@@ -81,9 +84,49 @@ const observer = new IntersectionObserver(
 
 sections.forEach((section) => observer.observe(section));
 
-// 5. GitHub API 연동 (로딩 / 성공 / 에러 / 빈 4개 상태)
+// 4-1. Hero 타이핑 효과 (보너스)
+const heroTitle = document.querySelector('#hero-title');
+if (heroTitle) {
+  const fullText = heroTitle.textContent;
+  heroTitle.textContent = '';
+  let idx = 0;
+  const typeNext = () => {
+    if (idx < fullText.length) {
+      heroTitle.textContent += fullText[idx];
+      idx += 1;
+      setTimeout(typeNext, 45);
+    }
+  };
+  typeNext();
+}
+
+// 5. GitHub API 연동 (로딩 / 성공 / 에러 / 빈 4개 상태 + 언어별 필터링)
 const projectsContainer = document.querySelector('#projects-container');
+const projectFilters = document.querySelector('#project-filters');
 const GITHUB_USER = 'rhtlemfwkd-tech';
+
+const renderFilters = () => {
+  if (STATE.projectsStatus !== 'success') {
+    projectFilters.innerHTML = '';
+    return;
+  }
+  const langs = ['All', ...new Set(STATE.repos.map((r) => r.language || '기타'))];
+  projectFilters.innerHTML = langs
+    .map(
+      (lang) =>
+        `<button type="button" class="filter-btn ${STATE.selectedLang === lang ? 'active' : ''}" data-lang="${lang}">${lang}</button>`
+    )
+    .join('');
+};
+
+// 이벤트 위임으로 필터 버튼 클릭 처리
+projectFilters.addEventListener('click', (event) => {
+  const btn = event.target.closest('.filter-btn');
+  if (!btn) return;
+  STATE.selectedLang = btn.dataset.lang;
+  renderFilters();
+  renderProjects();
+});
 
 const renderProjects = () => {
   if (STATE.projectsStatus === 'loading') {
@@ -102,13 +145,18 @@ const renderProjects = () => {
     return;
   }
 
-  if (STATE.projectsStatus === 'empty' || STATE.repos.length === 0) {
+  const filtered =
+    STATE.selectedLang === 'All'
+      ? STATE.repos
+      : STATE.repos.filter((repo) => (repo.language || '기타') === STATE.selectedLang);
+
+  if (STATE.projectsStatus === 'empty' || filtered.length === 0) {
     projectsContainer.innerHTML = '<p>표시할 프로젝트가 없습니다.</p>';
     return;
   }
 
   // map으로 저장소 데이터를 카드 HTML로 변환 (개인 소유 저장소이므로 안전한 컨텍스트)
-  projectsContainer.innerHTML = STATE.repos
+  projectsContainer.innerHTML = filtered
     .map(({ name, description, html_url, language, stargazers_count }) => `
       <article class="project-card">
         <h3>${name}</h3>
@@ -143,12 +191,14 @@ const fetchProjects = async () => {
       STATE.projectsStatus = 'success';
       STATE.repos = ownRepos;
     }
+    renderFilters();
     renderProjects();
   } catch (error) {
     STATE.projectsStatus = 'error';
     STATE.errorMessage = error.message.startsWith('HTTP 오류')
       ? error.message
       : '네트워크 연결을 확인해주세요.';
+    renderFilters();
     renderProjects();
   }
 };
