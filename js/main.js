@@ -1,9 +1,18 @@
+// 중앙 상태 객체: 모든 UI 상태(테마, 메뉴, 프로젝트 API 상태)를 한곳에서 관리
+const STATE = {
+  theme: localStorage.getItem('theme') || 'light',
+  menuOpen: false,
+  projectsStatus: 'idle', // 'idle' | 'loading' | 'success' | 'error' | 'empty'
+  repos: [],
+  errorMessage: '',
+};
+
 // 1. 다크 모드 (localStorage 상태 유지)
 const themeToggle = document.querySelector('#theme-toggle');
 const root = document.documentElement;
 
-const applyTheme = (theme) => {
-  if (theme === 'dark') {
+const renderTheme = () => {
+  if (STATE.theme === 'dark') {
     root.dataset.theme = 'dark';
     themeToggle.textContent = '☀️';
   } else {
@@ -12,28 +21,34 @@ const applyTheme = (theme) => {
   }
 };
 
-const savedTheme = localStorage.getItem('theme') || 'light';
-applyTheme(savedTheme);
+// 초기 로드 시 localStorage에 저장된 테마 적용
+renderTheme();
 
+// 인라인 onclick 대신 addEventListener로 HTML과 JS 책임을 분리
 themeToggle.addEventListener('click', () => {
-  const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('theme', nextTheme);
-  applyTheme(nextTheme);
+  STATE.theme = STATE.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('theme', STATE.theme);
+  renderTheme();
 });
 
 // 2. 햄버거 메뉴 토글
 const menuToggle = document.querySelector('.menu-toggle');
 const navLinks = document.querySelector('.nav-links');
 
+const renderMenu = () => {
+  navLinks.classList.toggle('active', STATE.menuOpen);
+  menuToggle.setAttribute('aria-expanded', String(STATE.menuOpen));
+};
+
 menuToggle.addEventListener('click', () => {
-  const isOpen = navLinks.classList.toggle('active');
-  menuToggle.setAttribute('aria-expanded', String(isOpen));
+  STATE.menuOpen = !STATE.menuOpen;
+  renderMenu();
 });
 
 navLinks.querySelectorAll('a').forEach((link) => {
   link.addEventListener('click', () => {
-    navLinks.classList.remove('active');
-    menuToggle.setAttribute('aria-expanded', 'false');
+    STATE.menuOpen = false;
+    renderMenu();
   });
 });
 
@@ -42,17 +57,8 @@ const header = document.querySelector('.site-header');
 const scrollTopBtn = document.querySelector('#scroll-top');
 
 window.addEventListener('scroll', () => {
-  if (window.scrollY >= 60) {
-    header.classList.add('scrolled');
-  } else {
-    header.classList.remove('scrolled');
-  }
-
-  if (window.scrollY >= 300) {
-    scrollTopBtn.classList.add('visible');
-  } else {
-    scrollTopBtn.classList.remove('visible');
-  }
+  header.classList.toggle('scrolled', window.scrollY >= 60);
+  scrollTopBtn.classList.toggle('visible', window.scrollY >= 300);
 });
 
 scrollTopBtn.addEventListener('click', () => {
@@ -78,16 +84,16 @@ sections.forEach((section) => observer.observe(section));
 const projectsContainer = document.querySelector('#projects-container');
 const GITHUB_USER = 'rhtlemfwkd-tech';
 
-const renderProjectsState = (state, data = []) => {
-  if (state === 'loading') {
+const renderProjects = () => {
+  if (STATE.projectsStatus === 'loading') {
     projectsContainer.innerHTML = '<p>프로젝트를 불러오는 중...</p>';
     return;
   }
 
-  if (state === 'error') {
+  if (STATE.projectsStatus === 'error') {
     projectsContainer.innerHTML = `
       <div>
-        <p>프로젝트를 불러올 수 없습니다.</p>
+        <p>프로젝트를 불러올 수 없습니다. (${STATE.errorMessage})</p>
         <button type="button" id="retry-btn" class="cta-btn">다시 시도</button>
       </div>
     `;
@@ -95,12 +101,13 @@ const renderProjectsState = (state, data = []) => {
     return;
   }
 
-  if (state === 'empty' || data.length === 0) {
+  if (STATE.projectsStatus === 'empty' || STATE.repos.length === 0) {
     projectsContainer.innerHTML = '<p>표시할 프로젝트가 없습니다.</p>';
     return;
   }
 
-  projectsContainer.innerHTML = data
+  // map으로 저장소 데이터를 카드 HTML로 변환 (개인 소유 저장소이므로 안전한 컨텍스트)
+  projectsContainer.innerHTML = STATE.repos
     .map(({ name, description, html_url, language, stargazers_count }) => `
       <article class="project-card">
         <h3>${name}</h3>
@@ -115,64 +122,91 @@ const renderProjectsState = (state, data = []) => {
 };
 
 const fetchProjects = async () => {
-  renderProjectsState('loading');
+  STATE.projectsStatus = 'loading';
+  STATE.errorMessage = '';
+  renderProjects();
+
   try {
     const response = await fetch(`https://api.github.com/users/${GITHUB_USER}/repos?sort=updated`);
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      throw new Error(`HTTP 오류: ${response.status}`);
     }
-    const repos = await response.json();
-    if (repos.length === 0) {
-      renderProjectsState('empty');
-      return;
+    const rawRepos = await response.json();
+    // filter로 포크(fork) 저장소를 제외하고 직접 만든 저장소만 선별
+    const ownRepos = rawRepos.filter((repo) => !repo.fork).slice(0, 6);
+
+    if (ownRepos.length === 0) {
+      STATE.projectsStatus = 'empty';
+      STATE.repos = [];
+    } else {
+      STATE.projectsStatus = 'success';
+      STATE.repos = ownRepos;
     }
-    renderProjectsState('success', repos.slice(0, 6));
+    renderProjects();
   } catch (error) {
-    renderProjectsState('error');
+    STATE.projectsStatus = 'error';
+    STATE.errorMessage = error.message.startsWith('HTTP 오류')
+      ? error.message
+      : '네트워크 연결을 확인해주세요.';
+    renderProjects();
   }
 };
 
 fetchProjects();
 
-// 6. Contact 폼 유효성 검증
+// 6. Contact 폼 유효성 검증 (실시간 input 피드백 + submit 검증)
 const contactForm = document.querySelector('#contact-form');
+const nameInput = document.querySelector('#name');
+const emailInput = document.querySelector('#email');
+const messageInput = document.querySelector('#message');
+const nameError = document.querySelector('#name-error');
+const emailError = document.querySelector('#email-error');
+const messageError = document.querySelector('#message-error');
 const formStatus = document.querySelector('#form-status');
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const validateName = () => {
+  if (nameInput.value.trim() === '') {
+    nameError.textContent = '이름을 입력해주세요.';
+    return false;
+  }
+  nameError.textContent = '';
+  return true;
+};
+
+const validateEmail = () => {
+  if (!emailPattern.test(emailInput.value.trim())) {
+    emailError.textContent = '올바른 이메일 형식을 입력해주세요.';
+    return false;
+  }
+  emailError.textContent = '';
+  return true;
+};
+
+const validateMessage = () => {
+  if (messageInput.value.trim() === '') {
+    messageError.textContent = '메시지를 입력해주세요.';
+    return false;
+  }
+  messageError.textContent = '';
+  return true;
+};
+
+// 실시간 입력 시 즉시 오류 피드백 제공
+nameInput.addEventListener('input', validateName);
+emailInput.addEventListener('input', validateEmail);
+messageInput.addEventListener('input', validateMessage);
 
 contactForm.addEventListener('submit', (event) => {
   event.preventDefault();
-
-  const nameInput = document.querySelector('#name');
-  const emailInput = document.querySelector('#email');
-  const messageInput = document.querySelector('#message');
-
-  const nameError = document.querySelector('#name-error');
-  const emailError = document.querySelector('#email-error');
-  const messageError = document.querySelector('#message-error');
-
-  nameError.textContent = '';
-  emailError.textContent = '';
-  messageError.textContent = '';
   formStatus.textContent = '';
 
-  let isValid = true;
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const isNameValid = validateName();
+  const isEmailValid = validateEmail();
+  const isMessageValid = validateMessage();
 
-  if (nameInput.value.trim() === '') {
-    nameError.textContent = '이름을 입력해주세요.';
-    isValid = false;
-  }
-
-  if (!emailPattern.test(emailInput.value.trim())) {
-    emailError.textContent = '올바른 이메일 형식을 입력해주세요.';
-    isValid = false;
-  }
-
-  if (messageInput.value.trim() === '') {
-    messageError.textContent = '메시지를 입력해주세요.';
-    isValid = false;
-  }
-
-  if (isValid) {
+  if (isNameValid && isEmailValid && isMessageValid) {
     formStatus.textContent = '메시지가 성공적으로 전송되었습니다!';
     contactForm.reset();
   }
