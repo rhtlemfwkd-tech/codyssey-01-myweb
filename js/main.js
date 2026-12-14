@@ -45,11 +45,12 @@ menuToggle.addEventListener('click', () => {
   renderMenu();
 });
 
-navLinks.querySelectorAll('a').forEach((link) => {
-  link.addEventListener('click', () => {
+// 이벤트 위임: 각 <a>에 개별 리스너를 달지 않고 공통 부모(.nav-links)에서 한 번에 처리
+navLinks.addEventListener('click', (event) => {
+  if (event.target.closest('a')) {
     STATE.menuOpen = false;
     renderMenu();
-  });
+  }
 });
 
 // 3. 스크롤 이벤트 (헤더 배경 변경 + 맨 위로 버튼)
