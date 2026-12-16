@@ -5,7 +5,16 @@
 
 ## 배포 URL
 
+- **GitHub 저장소:** https://github.com/rhtlemfwkd-tech/codyssey-01-myweb
 - **GitHub Pages:** https://rhtlemfwkd-tech.github.io/codyssey-01-myweb/
+
+## 스크린샷
+
+| 구분 | 화면 |
+| --- | --- |
+| 데스크톱 | *(데스크톱 화면 스크린샷 추가)* |
+| 모바일 | *(모바일 화면 스크린샷 추가)* |
+| 다크 모드 | *(다크 모드 화면 스크린샷 추가)* |
 
 ## 프로젝트 구조
 
