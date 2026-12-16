@@ -103,7 +103,7 @@ if (heroTitle) {
 // 5. GitHub API 연동 (로딩 / 성공 / 에러 / 빈 4개 상태 + 언어별 필터링)
 const projectsContainer = document.querySelector('#projects-container');
 const projectFilters = document.querySelector('#project-filters');
-const GITHUB_USER = 'rhtlemfwkd-tech';
+const GITHUB_USER = 'rhgo1749';
 
 const renderFilters = () => {
   if (STATE.projectsStatus !== 'success') {

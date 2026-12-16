@@ -68,7 +68,7 @@ STATE 객체 갱신 (STATE.theme, STATE.menuOpen, STATE.projectsStatus, STATE.re
    - **맨 위로 버튼 노출:** `window.scrollY >= 300` (`300px` 이상 스크롤 시 버튼 표시)
    - **섹션 등장 애니메이션:** `IntersectionObserver` (`threshold: 0.2`)
 4. **GitHub API 연동 (`Projects` 섹션)**
-   - 엔드포인트: `https://api.github.com/users/rhtlemfwkd-tech/repos?sort=updated`
+   - 엔드포인트: `https://api.github.com/users/rhgo1749/repos?sort=updated`
    - `filter()`로 포크(`fork`) 저장소를 제외한 뒤 `map()`으로 카드 HTML 생성
    - `async/await` + `try/catch`로 **로딩 / 성공 / 에러(HTTP·네트워크 오류 구분 + 재시도 버튼) / 빈 상태** 4가지 UI 처리
 5. **Contact 폼 유효성 검증**
